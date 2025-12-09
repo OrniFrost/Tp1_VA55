@@ -1,6 +1,18 @@
 #!/usr/bin/env pybricks-micropython
+
+from pybricks import ev3brick as brick
+from pybricks.ev3devices import (Motor, TouchSensor, ColorSensor,
+                                 InfraredSensor, UltrasonicSensor, GyroSensor)
+from pybricks.parameters import (Port, Stop, Direction, Button, Color,
+                                 SoundFile, ImageFile, Align)
+from pybricks.tools import print, wait, StopWatch
+from pybricks.robotics import DriveBase
+
+from umqtt.robust import MQTTClient
+import time
+import os
 from pybricks.hubs import EV3Brick
-from pybricks.ev3devices import (Motor, TouchSensor, ColorSensor,                            InfraredSensor, UltrasonicSensor, GyroSensor)
+from pybricks.ev3devices import (Motor, TouchSensor, ColorSensor, InfraredSensor, UltrasonicSensor, GyroSensor)
 from pybricks.parameters import Port, Stop, Direction, Button, Color
 from pybricks.tools import wait, StopWatch, DataLog
 from pybricks.robotics import DriveBase
@@ -16,13 +28,40 @@ from RobotState import RobotState
 from logger import Logger
 from Gyrosensor import Gyrosensor
 
+os.system('hostname > /dev/shm/hostname.txt')
+file = open('/dev/shm/hostname.txt', 'r')
+MQTT_ClientID = file.readline().rstrip('\n')
+file.close()
+os.system('rm /dev/shm/hostname.txt')
+
+MQTT_Broker = '192.168.0.100'
 
 
-# This program requires LEGO EV3 MicroPython v2.0 or higher.
-# Click "Open user guide" on the EV3 extension tab for more information.
+can_drive = True
+zone_actuelle = None
+slow_time = 5000
+slow_speed = 25
+
+def getmessages(topic, msg):
+
+    if topic == b'zone/A':
+        if msg == "rouge" and zone_actuelle == "A":
+            can_drive = False
+    if topic == b"zone/B" :
+        if msg == "rouge" and zone_actuelle == "B":
+            can_drive = False
+    
+            
+        
+
+client = MQTTClient(MQTT_ClientID, MQTT_Broker)
+client.connect()
 
 
-# Create your objects here.
+
+client.set_callback(getmessages)
+
+
 ev3 = EV3Brick()
 
 ev3.speaker.beep()
@@ -54,7 +93,20 @@ sum_e = 0
 e_t = 0
 
 t = 0
+
+
+
 while(True):
+
+    if color_sensor.get_color() == Color.RED or color_sensor.get_color() == Color.ORANGE:
+        zone_actuelle = "A"
+    if color_sensor.get_color() == Color.YELLOW or color_sensor.get_color() == Color.BROWN:
+        zone_actuelle = "B"
+
+    
+
+
+    
 
     speed = 220
 
@@ -73,10 +125,18 @@ while(True):
         speed = 0
         sum_e = 0
 
+    
+
     robot_controller.drive_base.drive(speed,delta)
     giroscope = gyrosensor.get_GiroAngle()
 
-    logger.log(t, e_t, delta, robot_state.update_state(), giroscope)
+
 
     t += 0.1
     time.sleep(tau)
+
+
+
+print("Message sent")
+
+client.disconnect()
